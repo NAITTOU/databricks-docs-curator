@@ -102,23 +102,28 @@ The agent answers a question in a loop:
 - **AI Gateway**: the chat model (`course_ops.gateway.chat`) reasons over the retrieved context and decides
   whether to call another tool or answer, citing page URLs.
 - **Memory · Lakebase**: stores each turn by session id and replays the last turns on the next request.
-- **MLflow Tracing**: records every step (tool calls, model calls, latency, tokens) as traces.
+- **MLflow Tracing**: records every question as one trace (memory, model calls, tool calls, sources; latency,
+  tokens, errors) with session, request id and version tags, in Unity Catalog tables of the environment's
+  schema. A reviewed case set, code checks and a domain judge evaluate the agent from these traces. See
+  [lecture 4](lecture_4.md).
 
 ### 2 · Deploy the agent (Lakeflow job, on demand)
 
-A human-triggered job logs the agent as an MLflow model, registers it in Unity Catalog, and deploys it as
-the serving endpoint or app shown in the Agent group.
+CD (GitHub Actions, OIDC) deploys the bundle per environment, builds its data, gates the release on the
+evaluation of the reviewed cases, and starts the agent as a Databricks App: acc on every merge, prd after
+approval. No model registration: the App runs the source. See [lecture 5](lecture_5.md).
 
 ### 3 · Call the endpoint (Databricks app)
 
-The chat interface users type into. It sends each question to the deployed agent and shows the answer with
-its source links.
+The chat interface users type into, served by the same App (model, view, controller): it sends each question
+to the agent and shows the answer with its steps, source links and trace id.
 
 ### 4 · Monitor (Lakeflow job, scheduled)
 
-This job reads the inference tables (requests and responses) and the MLflow traces, synced to a Delta table
-(the agent's "writes traces" arrow). It combines them, runs evaluations such as groundedness, correctness and
-valid YAML, and updates a dashboard, so quality regressions show up without anyone watching the app.
+The monitoring job reads the App's MLflow traces in Unity Catalog, scores new ones (code checks on every trace,
+a groundedness judge on a sample), and a live view turns each request into one row: latency, tools, tokens,
+estimated cost, errors and scores. A dashboard shows it next to the App's own HTTP metrics and logs, so quality
+or cost regressions show up without anyone watching the App. See [lecture 6](lecture_6.md).
 
 ### Colour key
 

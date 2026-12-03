@@ -33,6 +33,25 @@ conversation; if no result shows the configuration, say so and describe it in wo
 - Be concise."""
 
 
+class ReleaseGate(BaseModel):
+    """Minimum evaluation results before the App is deployed (release job, docs/lecture_5.md)."""
+
+    code_checks_min: float = Field(0.9, description="Pass rate each code check needs, on the cases it applies to")
+    judge_pass_min: float = Field(0.4, description="Share of cases docs_answer_judge must pass")
+
+
+class TokenPrices(BaseModel):
+    """Price per million tokens of the chat model, to estimate the cost of a request (lecture 6)."""
+
+    input_usd_per_million: float = Field(..., description="Price of a million prompt tokens, USD")
+    output_usd_per_million: float = Field(..., description="Price of a million completion tokens, USD")
+    source: str = Field("assumption", description="Where the prices come from")
+
+    def cost(self, prompt_tokens: int, completion_tokens: int) -> float:
+        """Return the estimated cost in USD of a request's tokens."""
+        return (prompt_tokens * self.input_usd_per_million + completion_tokens * self.output_usd_per_million) / 1e6
+
+
 class ProjectConfig(BaseModel):
     """Project configuration model."""
 
@@ -47,6 +66,10 @@ class ProjectConfig(BaseModel):
     usage_policy_id: str | None = Field(None, description="Usage policy id")
     genie_space_id: str | None = Field(None, description="Genie space ID for MCP integration")
     system_prompt: str = Field(default=SYSTEM_PROMPT, description="System prompt for the agent")
+    release_gate: ReleaseGate = Field(default_factory=ReleaseGate, description="Evaluation thresholds of a release")
+    app_name: str | None = Field(None, description="Databricks App serving the agent in this environment")
+    judge_sample_rate: float = Field(0.1, ge=0, le=1, description="Share of App traces the LLM judge scores")
+    token_prices: TokenPrices | None = Field(None, description="Chat model prices for cost estimates")
 
     model_config = {"populate_by_name": True}
 
@@ -72,8 +95,9 @@ class ProjectConfig(BaseModel):
             raise ValueError(f"Environment '{env}' not found in config file")
 
         env_config = config_data[env]
-        if "usage_policy_id" in config_data:
-            env_config["usage_policy_id"] = config_data["usage_policy_id"]
+        for shared in ("usage_policy_id", "release_gate", "token_prices"):
+            if shared in config_data:
+                env_config[shared] = config_data[shared]
 
         return cls(**env_config)
 
